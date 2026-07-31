@@ -34,7 +34,6 @@ import yaml
 from openjiuwen.core.context_engine.schema.config import ContextEngineConfig
 from openjiuwen.core.foundation.kv_cache import KVCacheAffinityConfig
 from openjiuwen.core.foundation.llm import ModelRequestConfig, ModelClientConfig, Model
-from openjiuwen.core.foundation.llm.utils.provider_utils import is_openai_account_provider
 from openjiuwen.core.foundation.store.base_embedding import EmbeddingConfig
 from openjiuwen.core.foundation.tool import ToolCard, McpServerConfig
 from openjiuwen.core.common.logging import server_logger
@@ -678,18 +677,9 @@ def init_permission_engine(*_args: Any, **_kwargs: Any) -> None:
 
 
 def _mcc_looks_usable(mcc: dict) -> bool:
-    """检查 model_client_config 是否包含有效的 API 凭据。"""
+    """Reject documentation placeholders after the model client was constructed."""
     api_base = str(mcc.get("api_base", "") or "").strip()
-    if not api_base or is_placeholder_api_base(api_base):
-        return False
-
-    provider = mcc.get("client_provider", "")
-    provider = getattr(provider, "value", provider)
-    if is_openai_account_provider(str(provider or "")):
-        return True
-
-    api_key = str(mcc.get("api_key", "") or "").strip()
-    return bool(api_key)
+    return not is_placeholder_api_base(api_base)
 
 
 def parse_int(value: Any, default: int) -> int:
@@ -7366,10 +7356,10 @@ class JiuWenSwarmDeepAdapter:
         mcc_obj = getattr(model, "model_client_config", None)
         if not isinstance(mcc_obj, ModelClientConfig):
             return False
+        if getattr(model, "_client", None) is None:
+            return False
         return _mcc_looks_usable({
-            "api_key": mcc_obj.api_key,
             "api_base": getattr(mcc_obj, "api_base", None),
-            "client_provider": getattr(mcc_obj, "client_provider", None),
         })
 
     def _has_valid_model_config(self, requested_model_name: str = "") -> bool:
